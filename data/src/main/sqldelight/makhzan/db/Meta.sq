@@ -1,0 +1,2 @@
+itemCount:
+SELECT count(*) FROM items WHERE is_active = 1;

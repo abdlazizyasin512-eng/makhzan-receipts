@@ -1,0 +1,270 @@
+-- المخطط الأول (لم يصدر قبله إصدار). لا يحتوي أرصدة ولا حركات مخزنية.
+CREATE TABLE users (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  role TEXT NOT NULL CHECK (role IN ('MANAGER','STOREKEEPER')),
+  pin_hash TEXT NOT NULL,
+  pin_salt TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1))
+);
+
+CREATE TABLE suppliers (
+  id TEXT NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  name_norm TEXT NOT NULL UNIQUE,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1))
+);
+
+CREATE TABLE items (
+  id TEXT NOT NULL PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE CHECK (length(code) > 0),
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  name_norm TEXT NOT NULL,
+  category TEXT,
+  default_unit TEXT,
+  is_temporary INTEGER NOT NULL DEFAULT 0 CHECK (is_temporary IN (0,1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+  merged_into_id TEXT REFERENCES items(id),
+  merged_at INTEGER,
+  updated_at INTEGER NOT NULL,
+  CHECK (merged_into_id IS NULL OR (is_temporary = 1 AND is_active = 0
+         AND merged_into_id <> id AND merged_at IS NOT NULL))
+);
+CREATE INDEX idx_items_name ON items(name_norm);
+
+CREATE TABLE item_units (
+  item_id TEXT NOT NULL REFERENCES items(id),
+  name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+  content_milli INTEGER CHECK (content_milli BETWEEN 1 AND 1000000000),
+  content_unit TEXT,
+  PRIMARY KEY (item_id, name),
+  CHECK ((content_milli IS NULL) = (content_unit IS NULL))
+);
+
+CREATE TABLE item_barcodes (
+  barcode TEXT NOT NULL PRIMARY KEY,
+  item_id TEXT NOT NULL REFERENCES items(id)
+);
+CREATE INDEX idx_barcodes_item ON item_barcodes(item_id);
+
+CREATE TABLE item_suppliers (
+  item_id TEXT NOT NULL REFERENCES items(id),
+  supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+  PRIMARY KEY (item_id, supplier_id)
+);
+CREATE INDEX idx_item_suppliers ON item_suppliers(supplier_id);
+
+CREATE TABLE receipts (
+  id TEXT NOT NULL PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  occurred_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','POSTED','VOIDED')),
+  posted_at INTEGER,
+  posted_by TEXT REFERENCES users(id),
+  voided_at INTEGER,
+  voided_by TEXT REFERENCES users(id),
+  void_reason TEXT,
+  CHECK (status = 'DRAFT' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL)),
+  CHECK (status <> 'VOIDED' OR (voided_at IS NOT NULL AND voided_by IS NOT NULL
+         AND length(trim(coalesce(void_reason,''))) > 0))
+);
+CREATE INDEX idx_receipts_date ON receipts(occurred_at);
+
+CREATE TABLE receipt_lines (
+  id TEXT NOT NULL PRIMARY KEY,
+  receipt_id TEXT NOT NULL REFERENCES receipts(id),
+  item_id TEXT NOT NULL REFERENCES items(id),
+  supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+  item_code_snap TEXT NOT NULL,
+  item_name_snap TEXT NOT NULL,
+  temporary_snap INTEGER NOT NULL CHECK (temporary_snap IN (0,1)),
+  supplier_name_snap TEXT NOT NULL,
+  unit_name TEXT NOT NULL CHECK (length(trim(unit_name)) > 0),
+  qty_milli INTEGER NOT NULL CHECK (qty_milli BETWEEN 1 AND 1000000000),
+  content_milli INTEGER CHECK (content_milli BETWEEN 1 AND 1000000000),
+  content_unit TEXT,
+  total_milli INTEGER,
+  invoice_no TEXT,
+  note TEXT,
+  CHECK ((content_milli IS NULL) = (content_unit IS NULL)),
+  CHECK ((content_milli IS NULL) = (total_milli IS NULL)),
+  CHECK (content_milli IS NULL OR qty_milli * content_milli = total_milli * 1000)
+);
+CREATE INDEX idx_lines_receipt ON receipt_lines(receipt_id);
+CREATE INDEX idx_lines_invoice ON receipt_lines(supplier_id, invoice_no);
+
+CREATE TABLE shortage_reports (
+  id TEXT NOT NULL PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  supplier_id TEXT REFERENCES suppliers(id),
+  supplier_name_snap TEXT,
+  created_at INTEGER NOT NULL,
+  created_by TEXT NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT','SUBMITTED')),
+  submitted_at INTEGER,
+  submitted_by TEXT REFERENCES users(id),
+  CHECK (status = 'DRAFT' OR (submitted_at IS NOT NULL AND submitted_by IS NOT NULL))
+);
+
+CREATE TABLE shortage_lines (
+  id TEXT NOT NULL PRIMARY KEY,
+  report_id TEXT NOT NULL REFERENCES shortage_reports(id),
+  position INTEGER NOT NULL,
+  item_id TEXT NOT NULL REFERENCES items(id),
+  item_code_snap TEXT NOT NULL,
+  item_name_snap TEXT NOT NULL,
+  temporary_snap INTEGER NOT NULL CHECK (temporary_snap IN (0,1)),
+  note TEXT,
+  UNIQUE (report_id, item_id)
+);
+
+-- role: REMAINING للمتبقي (يقبل الصفر)، REQUESTED للمطلوب
+CREATE TABLE shortage_parts (
+  line_id TEXT NOT NULL REFERENCES shortage_lines(id),
+  role TEXT NOT NULL CHECK (role IN ('REMAINING','REQUESTED')),
+  position INTEGER NOT NULL,
+  unit_name TEXT NOT NULL CHECK (length(trim(unit_name)) > 0),
+  qty_milli INTEGER NOT NULL CHECK (qty_milli BETWEEN 0 AND 1000000000),
+  content_milli INTEGER CHECK (content_milli BETWEEN 1 AND 1000000000),
+  content_unit TEXT,
+  total_milli INTEGER,
+  PRIMARY KEY (line_id, role, unit_name),
+  CHECK (role = 'REMAINING' OR qty_milli > 0),
+  CHECK ((content_milli IS NULL) = (content_unit IS NULL)),
+  CHECK ((content_milli IS NULL) = (total_milli IS NULL)),
+  CHECK (content_milli IS NULL OR qty_milli * content_milli = total_milli * 1000)
+);
+
+CREATE TABLE import_batches (
+  id TEXT NOT NULL PRIMARY KEY,
+  file_name TEXT NOT NULL,
+  file_sha256 TEXT NOT NULL,
+  applied_at INTEGER NOT NULL,
+  applied_by TEXT NOT NULL REFERENCES users(id),
+  created_count INTEGER NOT NULL,
+  updated_count INTEGER NOT NULL,
+  rejected_count INTEGER NOT NULL
+);
+
+CREATE TABLE item_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  item_id TEXT NOT NULL REFERENCES items(id),
+  field TEXT NOT NULL,
+  old_value TEXT,
+  new_value TEXT,
+  changed_at INTEGER NOT NULL,
+  changed_by TEXT,
+  import_batch_id TEXT REFERENCES import_batches(id)
+);
+
+CREATE TABLE app_meta (key TEXT NOT NULL PRIMARY KEY, value INTEGER NOT NULL);
+
+CREATE TABLE outbox (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  op_id TEXT NOT NULL UNIQUE,
+  entity TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  sent_at INTEGER
+);
+
+CREATE TRIGGER items_no_delete BEFORE DELETE ON items
+BEGIN SELECT RAISE(ABORT, 'ITEM_DELETE_FORBIDDEN'); END;
+
+CREATE TRIGGER items_merge_target BEFORE UPDATE OF merged_into_id ON items
+WHEN NEW.merged_into_id IS NOT NULL AND NOT EXISTS (
+  SELECT 1 FROM items t WHERE t.id = NEW.merged_into_id AND t.is_temporary = 0 AND t.merged_into_id IS NULL)
+BEGIN SELECT RAISE(ABORT, 'INVALID_MERGE_TARGET'); END;
+
+CREATE TRIGGER items_merge_final BEFORE UPDATE OF merged_into_id ON items
+WHEN OLD.merged_into_id IS NOT NULL AND NEW.merged_into_id IS NOT OLD.merged_into_id
+BEGIN SELECT RAISE(ABORT, 'MERGE_IS_FINAL'); END;
+
+CREATE TRIGGER receipts_start_draft BEFORE INSERT ON receipts
+WHEN NEW.status <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_MUST_START_DRAFT'); END;
+
+CREATE TRIGGER receipts_transitions BEFORE UPDATE ON receipts
+WHEN NOT (
+     (OLD.status='DRAFT' AND NEW.status IN ('DRAFT','POSTED'))
+  OR (OLD.status='POSTED' AND NEW.status='VOIDED'
+      AND NEW.id=OLD.id AND NEW.number=OLD.number AND NEW.occurred_at=OLD.occurred_at
+      AND NEW.created_at=OLD.created_at AND NEW.created_by=OLD.created_by
+      AND NEW.posted_at=OLD.posted_at AND NEW.posted_by=OLD.posted_by))
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_IMMUTABLE'); END;
+
+CREATE TRIGGER receipts_not_empty BEFORE UPDATE OF status ON receipts
+WHEN NEW.status='POSTED' AND NOT EXISTS (SELECT 1 FROM receipt_lines WHERE receipt_id=OLD.id)
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_EMPTY'); END;
+
+CREATE TRIGGER receipts_no_delete BEFORE DELETE ON receipts
+WHEN OLD.status <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_IMMUTABLE'); END;
+
+CREATE TRIGGER lines_insert_guard BEFORE INSERT ON receipt_lines
+WHEN (SELECT status FROM receipts WHERE id=NEW.receipt_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_IMMUTABLE'); END;
+
+CREATE TRIGGER lines_update_guard BEFORE UPDATE ON receipt_lines
+BEGIN SELECT RAISE(ABORT, 'LINE_IMMUTABLE'); END;
+
+CREATE TRIGGER lines_delete_guard BEFORE DELETE ON receipt_lines
+WHEN (SELECT status FROM receipts WHERE id=OLD.receipt_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'RECEIPT_IMMUTABLE'); END;
+
+-- ربط الصنف بمورده لتسهيل إعداد قائمة النواقص لاحقاً
+CREATE TRIGGER receipt_links_supplier AFTER UPDATE OF status ON receipts
+WHEN OLD.status='DRAFT' AND NEW.status='POSTED'
+BEGIN
+  INSERT OR IGNORE INTO item_suppliers(item_id, supplier_id)
+  SELECT item_id, supplier_id FROM receipt_lines WHERE receipt_id = NEW.id;
+END;
+
+CREATE TRIGGER shortage_start_draft BEFORE INSERT ON shortage_reports
+WHEN NEW.status <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_MUST_START_DRAFT'); END;
+
+CREATE TRIGGER shortage_frozen BEFORE UPDATE ON shortage_reports
+WHEN OLD.status <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+
+CREATE TRIGGER shortage_not_empty BEFORE UPDATE OF status ON shortage_reports
+WHEN NEW.status='SUBMITTED' AND NOT EXISTS (SELECT 1 FROM shortage_lines WHERE report_id=OLD.id)
+BEGIN SELECT RAISE(ABORT, 'REPORT_EMPTY'); END;
+
+CREATE TRIGGER shortage_no_delete BEFORE DELETE ON shortage_reports
+WHEN OLD.status <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+
+CREATE TRIGGER shortage_line_insert BEFORE INSERT ON shortage_lines
+WHEN (SELECT status FROM shortage_reports WHERE id=NEW.report_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+CREATE TRIGGER shortage_line_update BEFORE UPDATE ON shortage_lines
+BEGIN SELECT RAISE(ABORT, 'LINE_IMMUTABLE'); END;
+CREATE TRIGGER shortage_line_delete BEFORE DELETE ON shortage_lines
+WHEN (SELECT status FROM shortage_reports WHERE id=OLD.report_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+
+CREATE TRIGGER shortage_part_insert BEFORE INSERT ON shortage_parts
+WHEN (SELECT r.status FROM shortage_lines l JOIN shortage_reports r ON r.id=l.report_id WHERE l.id=NEW.line_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+CREATE TRIGGER shortage_part_update BEFORE UPDATE ON shortage_parts
+BEGIN SELECT RAISE(ABORT, 'LINE_IMMUTABLE'); END;
+CREATE TRIGGER shortage_part_delete BEFORE DELETE ON shortage_parts
+WHEN (SELECT r.status FROM shortage_lines l JOIN shortage_reports r ON r.id=l.report_id WHERE l.id=OLD.line_id) <> 'DRAFT'
+BEGIN SELECT RAISE(ABORT, 'REPORT_IMMUTABLE'); END;
+
+CREATE TRIGGER shortage_links_supplier AFTER UPDATE OF status ON shortage_reports
+WHEN NEW.status='SUBMITTED' AND NEW.supplier_id IS NOT NULL
+BEGIN
+  INSERT OR IGNORE INTO item_suppliers(item_id, supplier_id)
+  SELECT item_id, NEW.supplier_id FROM shortage_lines WHERE report_id = NEW.id;
+END;
+
+CREATE TRIGGER history_no_update BEFORE UPDATE ON item_history
+BEGIN SELECT RAISE(ABORT, 'HISTORY_APPEND_ONLY'); END;
+CREATE TRIGGER history_no_delete BEFORE DELETE ON item_history
+BEGIN SELECT RAISE(ABORT, 'HISTORY_APPEND_ONLY'); END;

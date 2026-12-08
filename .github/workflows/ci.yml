@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v6
+        with: { cache-provider: basic }
+      - name: اختبارات مخطط القاعدة على SQLite
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install pytest
+          .venv/bin/pytest -q tests
+      - name: اختبارات القواعد والبيانات
+        run: ./gradlew --no-daemon :core:test :data:test
+      - name: بناء نسخة تجريبية
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: تقارير الاختبار عند الفشل
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: "**/build/reports/tests"
