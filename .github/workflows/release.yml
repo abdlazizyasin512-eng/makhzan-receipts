@@ -32,7 +32,7 @@ jobs:
           awk '/^CREATE TRIGGER /{skip=1;next} /^END;/{if(skip){skip=0;next}} !skip{print}' "$RUNNER_TEMP/1.sqm.orig" > "$sqm"
           ./gradlew --no-daemon :data:generateMainMakhzanDbInterface
           restore
-          ./gradlew --no-daemon :core:test :data:test
+          ./gradlew --no-daemon :core:test :data:test -x generateMainMakhzanDbInterface
           trap - EXIT
 
       - name: فك مفتاح التوقيع
