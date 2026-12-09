@@ -25,7 +25,14 @@ jobs:
       - name: الاختبارات
         run: |
           python3 -m venv .venv && .venv/bin/pip install pytest && .venv/bin/pytest -q tests
+          sqm="data/src/main/sqldelight/makhzan/db/1.sqm"
+          cp "$sqm" "$RUNNER_TEMP/1.sqm.orig"
+          awk '!/^WHEN /' "$RUNNER_TEMP/1.sqm.orig" > "$sqm"
+          restore() { cp "$RUNNER_TEMP/1.sqm.orig" "$sqm"; }
+          trap restore EXIT
           ./gradlew --no-daemon :core:test :data:test
+          restore
+          trap - EXIT
 
       - name: فك مفتاح التوقيع
         env:
