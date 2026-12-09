@@ -3,6 +3,7 @@ package makhzan.data
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.PreparedStatement
+import java.sql.SQLException
 
 fun openDb(path: String): ScriptDb = JdbcSqlite(path)
 
@@ -26,7 +27,15 @@ class JdbcSqlite(path: String) : ScriptDb {
     private val conn: Connection = DriverManager.getConnection("jdbc:sqlite:$path")
     private var depth = 0
 
-    override fun script(sql: String) = splitStatements(sql).forEach { s -> conn.createStatement().use { it.execute(s) } }
+    private inline fun <T> wrapSql(block: () -> T): T = try {
+        block()
+    } catch (e: SQLException) {
+        throw SqlError(e.message ?: "SQLite error")
+    }
+
+    override fun script(sql: String) = wrapSql {
+        splitStatements(sql).forEach { s -> conn.createStatement().use { it.execute(s) } }
+    }
 
     private fun prepared(sql: String, args: Array<out Any?>): PreparedStatement = conn.prepareStatement(sql).also { st ->
         args.forEachIndexed { i, a ->
@@ -40,16 +49,18 @@ class JdbcSqlite(path: String) : ScriptDb {
         }
     }
 
-    override fun exec(sql: String, vararg args: Any?) { prepared(sql, args).use { it.execute() } }
+    override fun exec(sql: String, vararg args: Any?) = wrapSql { prepared(sql, args).use { it.execute() } }
 
-    override fun <T> query(sql: String, vararg args: Any?, map: (Row) -> T): List<T> = prepared(sql, args).use { st ->
-        st.executeQuery().use { rs ->
-            val out = mutableListOf<T>()
-            while (rs.next()) out += map(object : Row {
-                override fun str(i: Int): String? = rs.getString(i + 1)
-                override fun num(i: Int): Long? = rs.getLong(i + 1).takeUnless { rs.wasNull() }
-            })
-            out
+    override fun <T> query(sql: String, vararg args: Any?, map: (Row) -> T): List<T> = wrapSql {
+        prepared(sql, args).use { st ->
+            st.executeQuery().use { rs ->
+                val out = mutableListOf<T>()
+                while (rs.next()) out += map(object : Row {
+                    override fun str(i: Int): String? = rs.getString(i + 1)
+                    override fun num(i: Int): Long? = rs.getLong(i + 1).takeUnless { rs.wasNull() }
+                })
+                out
+            }
         }
     }
 
@@ -62,5 +73,5 @@ class JdbcSqlite(path: String) : ScriptDb {
         finally { depth--; if (!ok) runCatching { script("ROLLBACK") } }
     }
 
-    override fun close() = conn.close()
+    override fun close() = wrapSql { conn.close() }
 }

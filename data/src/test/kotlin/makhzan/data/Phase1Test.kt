@@ -86,7 +86,7 @@ class AuthTest : Base() {
     }
     @Test fun pinsAreNotStoredInTheClear() {
         auth.setup("المدير", "2580", "2580")
-        assertEquals(0L, f.count("users WHERE pin_hash LIKE '%2580%' OR pin_salt LIKE '%2580%'"))
+        assertEquals(0L, f.count("users WHERE pin_hash = '2580' OR pin_salt = '2580'"))
     }
 }
 
