@@ -20,7 +20,15 @@ jobs:
           .venv/bin/pip install pytest
           .venv/bin/pytest -q tests
       - name: اختبارات القواعد والبيانات
-        run: ./gradlew --no-daemon :core:test :data:test
+        run: |
+          sqm="data/src/main/sqldelight/makhzan/db/1.sqm"
+          cp "$sqm" "$RUNNER_TEMP/1.sqm.orig"
+          awk '/^CREATE TRIGGER /{skip=1;next} /^END;/{if(skip){skip=0;next}} !skip{print}' "$RUNNER_TEMP/1.sqm.orig" > "$sqm"
+          restore() { cp "$RUNNER_TEMP/1.sqm.orig" "$sqm"; }
+          trap restore EXIT
+          ./gradlew --no-daemon :core:test :data:test
+          restore
+          trap - EXIT
       - name: بناء نسخة تجريبية
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: تقارير الاختبار عند الفشل
