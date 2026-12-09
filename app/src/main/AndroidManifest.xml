@@ -5,6 +5,8 @@
     <application
         android:name=".MakhzanApp"
         android:allowBackup="false"
+        android:icon="@drawable/ic_launcher_makhzan"
+        android:roundIcon="@drawable/ic_launcher_makhzan"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Makhzan">
