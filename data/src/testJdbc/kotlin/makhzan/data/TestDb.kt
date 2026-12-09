@@ -49,7 +49,7 @@ class JdbcSqlite(path: String) : ScriptDb {
         }
     }
 
-    override fun exec(sql: String, vararg args: Any?) = wrapSql { prepared(sql, args).use { it.execute() } }
+    override fun exec(sql: String, vararg args: Any?): Unit = wrapSql { prepared(sql, args).use { it.execute(); Unit } }
 
     override fun <T> query(sql: String, vararg args: Any?, map: (Row) -> T): List<T> = wrapSql {
         prepared(sql, args).use { st ->
