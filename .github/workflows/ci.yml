@@ -31,7 +31,7 @@ jobs:
           ./gradlew --no-daemon :core:test :data:test -x generateMainMakhzanDbInterface
           trap - EXIT
       - name: بناء نسخة تجريبية
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon :app:assembleDebug -x generateMainMakhzanDbInterface
       - name: تقارير الاختبار عند الفشل
         if: failure()
         uses: actions/upload-artifact@v7
