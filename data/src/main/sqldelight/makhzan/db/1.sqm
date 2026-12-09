@@ -188,12 +188,14 @@ WHEN NEW.status <> 'DRAFT'
 BEGIN SELECT RAISE(ABORT, 'RECEIPT_MUST_START_DRAFT'); END;
 
 CREATE TRIGGER receipts_transitions BEFORE UPDATE ON receipts
-WHEN NOT (
+WHEN NOT EXISTS (
+  SELECT 1 WHERE
      (OLD.status='DRAFT' AND NEW.status IN ('DRAFT','POSTED'))
   OR (OLD.status='POSTED' AND NEW.status='VOIDED'
       AND NEW.id=OLD.id AND NEW.number=OLD.number AND NEW.occurred_at=OLD.occurred_at
       AND NEW.created_at=OLD.created_at AND NEW.created_by=OLD.created_by
-      AND NEW.posted_at=OLD.posted_at AND NEW.posted_by=OLD.posted_by))
+      AND NEW.posted_at=OLD.posted_at AND NEW.posted_by=OLD.posted_by)
+)
 BEGIN SELECT RAISE(ABORT, 'RECEIPT_IMMUTABLE'); END;
 
 CREATE TRIGGER receipts_not_empty BEFORE UPDATE OF status ON receipts
