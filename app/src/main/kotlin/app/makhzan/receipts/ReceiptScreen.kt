@@ -213,7 +213,7 @@ fun ReceiptScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: () 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton("تعديل", Palette.ORANGE, Modifier.weight(1f), enabled = lines.isNotEmpty() && !busy) {
                         lines.firstOrNull()?.let { first ->
-                            val matched = items.firstOrNull { it.id == first.itemId }
+                            val matched = runCatching { env.catalog.get(first.itemId) }.getOrNull()
                             if (matched != null) {
                                 pick(matched); unit = first.measure.unit; qty = Qty.format(first.measure.qtyMilli)
                                 content = first.measure.content?.let { Qty.format(it.milli) } ?: ""; contentUnit = first.measure.content?.unit ?: ""
