@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v6
-        with: { cache-provider: basic }
+        with: { cache-provider: none }
 
       - name: رقم الإصدار من الوسم
         id: ver
@@ -49,7 +49,7 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >
-          ./gradlew --no-daemon :app:assembleRelease --rerun-tasks -x generateMainMakhzanDbInterface
+          ./gradlew --no-daemon :app:assembleRelease --rerun-tasks --no-build-cache -x generateMainMakhzanDbInterface
           -PversionName=${{ steps.ver.outputs.name }} -PversionCode=${{ steps.ver.outputs.code }} -PupdateRepo=${{ github.repository }}
 
       - name: التحقق من التوقيع والبصمة
