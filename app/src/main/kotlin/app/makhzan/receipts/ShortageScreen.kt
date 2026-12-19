@@ -248,7 +248,7 @@ fun ShortageScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: ()
             TextButton(onClick = {
                 confirmDeleteDraft = false
                 val draftId = current!!.id
-                act({ env.shortages.deleteDraft(session.userId, draftId); null }) { report = null; supplier = null; clearItem() }
+                act({ deleteShortageDraftCompat(env.shortages, session.userId, draftId); null }) { report = null; supplier = null; clearItem() }
             }) { Text("حذف") }
         },
         dismissButton = { TextButton(onClick = { confirmDeleteDraft = false }) { Text("إلغاء") } },

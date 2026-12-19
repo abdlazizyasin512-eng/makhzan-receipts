@@ -255,7 +255,7 @@ fun ReceiptScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: () 
             TextButton(onClick = {
                 confirmDeleteDraft = false
                 val draftId = receipt!!.id
-                act({ env.receipts.deleteDraft(session.userId, draftId); null }) { receipt = null; clearItem() }
+                act({ deleteReceiptDraftCompat(env.receipts, session.userId, draftId); null }) { receipt = null; clearItem() }
             }) { Text("حذف") }
         },
         dismissButton = { TextButton(onClick = { confirmDeleteDraft = false }) { Text("إلغاء") } },
