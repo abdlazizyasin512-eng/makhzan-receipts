@@ -42,6 +42,13 @@ jobs:
           test -n "$KEYSTORE_BASE64" || { echo "السر KEYSTORE_BASE64 غير موجود" >&2; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
+      - name: فحص وجود deleteDraft في مخرجات data
+        run: |
+          ./gradlew --no-daemon :data:jar
+          jar_file=$(find data/build/libs -name "*.jar" | head -n 1)
+          echo "JAR: $jar_file"
+          javap -cp "$jar_file" makhzan.data.ReceiptRepository | grep -n deleteDraft || echo "MISSING_IN_RECEIPT_JAR"
+          javap -cp "$jar_file" makhzan.data.ShortageRepository | grep -n deleteDraft || echo "MISSING_IN_SHORTAGE_JAR"
       - name: بناء APK موقّع
         env:
           KEYSTORE_PATH: ${{ runner.temp }}/release.jks
