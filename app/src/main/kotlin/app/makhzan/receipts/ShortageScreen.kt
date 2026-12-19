@@ -68,6 +68,7 @@ fun ShortageScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: ()
     var error by remember { mutableStateOf<String?>(null) }
     var showTemp by remember { mutableStateOf(false) }
     var confirmSubmit by remember { mutableStateOf(false) }
+    var confirmDeleteDraft by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -208,7 +209,11 @@ fun ShortageScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: ()
             Text("عدد الأصناف: ${lines.size}" + if (zeros > 0) "   ·   نافد: $zeros" else "", fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(FIELD_BG).padding(12.dp))
             if (!frozen) {
-                BigButton("اعتماد التقرير وتجميده", Palette.BLUE, enabled = lines.isNotEmpty() && !busy) { confirmSubmit = true }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("تعديل", Palette.ORANGE, Modifier.weight(1f), enabled = lines.isNotEmpty() && !busy) { lines.firstOrNull()?.let { edit(it) } }
+                    BigButton("حذف", Palette.RED, Modifier.weight(1f), enabled = current != null && !busy) { confirmDeleteDraft = true }
+                    BigButton("اعتماد", Palette.BLUE, Modifier.weight(1f), enabled = lines.isNotEmpty() && !busy) { confirmSubmit = true }
+                }
                 SoftButton("حفظ كمسودة والخروج", onClick = onBack)
                 Text("المسودة تُحفظ تلقائياً مع كل صنف. اضغط اسم الصنف في الجدول لتعديله.", fontSize = 12.sp)
             } else {
@@ -234,5 +239,18 @@ fun ShortageScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: ()
             }) { Text("اعتماد") }
         },
         dismissButton = { TextButton(onClick = { confirmSubmit = false }) { Text("رجوع") } },
+    )
+    if (confirmDeleteDraft && current != null) AlertDialog(
+        onDismissRequest = { confirmDeleteDraft = false },
+        title = { Text("تأكيد حذف العملية؟") },
+        text = { Text("سيتم حذف مسودة النقص نهائياً قبل الاعتماد.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDeleteDraft = false
+                val draftId = current!!.id
+                act({ env.shortages.deleteDraft(session.userId, draftId); null }) { report = null; supplier = null; clearItem() }
+            }) { Text("حذف") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteDraft = false }) { Text("إلغاء") } },
     )
 }

@@ -67,6 +67,7 @@ fun ReceiptScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: () 
     var postedNumber by remember { mutableStateOf<String?>(null) }
     var showTemp by remember { mutableStateOf(false) }
     var confirmPost by remember { mutableStateOf(false) }
+    var confirmDeleteDraft by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -207,7 +208,23 @@ fun ReceiptScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: () 
                 Text("عدد الأصناف: ${f.items}   ·   عدد الأسطر: ${f.lines}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 if (f.perUnit.isNotEmpty()) Text("الإجمالي لكل وحدة: ${f.unitsText()}", fontSize = 15.sp)
             }
-            BigButton("اعتماد السند", Palette.BLUE, enabled = lines.isNotEmpty() && !busy) { confirmPost = true }
+            val isDraft = receipt == null || receipt?.status == makhzan.core.ReceiptStatus.DRAFT
+            if (isDraft) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton("تعديل", Palette.ORANGE, Modifier.weight(1f), enabled = lines.isNotEmpty() && !busy) {
+                        lines.firstOrNull()?.let { first ->
+                            val matched = items.firstOrNull { it.id == first.itemId }
+                            if (matched != null) {
+                                pick(matched); unit = first.measure.unit; qty = Qty.format(first.measure.qtyMilli)
+                                content = first.measure.content?.let { Qty.format(it.milli) } ?: ""; contentUnit = first.measure.content?.unit ?: ""
+                                note = first.note ?: ""; if (!first.invoiceNo.isNullOrBlank()) invoice = first.invoiceNo!!
+                            }
+                        }
+                    }
+                    BigButton("حذف", Palette.RED, Modifier.weight(1f), enabled = receipt != null && !busy) { confirmDeleteDraft = true }
+                    BigButton("اعتماد", Palette.BLUE, Modifier.weight(1f), enabled = lines.isNotEmpty() && !busy) { confirmPost = true }
+                }
+            }
             SoftButton("حفظ كمسودة والخروج", onClick = onBack)
             Text("المسودة تُحفظ تلقائياً مع كل صنف وتُستأنف عند العودة.", fontSize = 12.sp)
         }
@@ -229,5 +246,18 @@ fun ReceiptScreen(env: AppEnv, session: Session, onBack: () -> Unit, onHome: () 
             }) { Text("اعتماد") }
         },
         dismissButton = { TextButton(onClick = { confirmPost = false }) { Text("رجوع") } },
+    )
+    if (confirmDeleteDraft && receipt != null) AlertDialog(
+        onDismissRequest = { confirmDeleteDraft = false },
+        title = { Text("تأكيد حذف العملية؟") },
+        text = { Text("سيتم حذف مسودة الوارد نهائياً قبل الاعتماد.") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirmDeleteDraft = false
+                val draftId = receipt!!.id
+                act({ env.receipts.deleteDraft(session.userId, draftId); null }) { receipt = null; clearItem() }
+            }) { Text("حذف") }
+        },
+        dismissButton = { TextButton(onClick = { confirmDeleteDraft = false }) { Text("إلغاء") } },
     )
 }

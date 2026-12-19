@@ -42,6 +42,15 @@ class ShortageRepository(private val c: Context) {
         c.authorize(actor, Action.RECORD_SHORTAGE)
         requireDraft(reportId)
         delete(reportId, itemId)
+
+    fun deleteDraft(actor: String, reportId: String) = db.tx {
+        c.authorize(actor, Action.RECORD_SHORTAGE)
+        requireDraft(reportId)
+        db.exec("DELETE FROM shortage_parts WHERE line_id IN (SELECT id FROM shortage_lines WHERE report_id=?)", reportId)
+        db.exec("DELETE FROM shortage_lines WHERE report_id=?", reportId)
+        db.exec("DELETE FROM shortage_reports WHERE id=? AND status='DRAFT'", reportId)
+        c.outbox("shortage_report", reportId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
+    }
     }
 
     fun submit(actor: String, reportId: String) = db.tx {
