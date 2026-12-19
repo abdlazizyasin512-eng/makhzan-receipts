@@ -52,6 +52,7 @@ class ShortageRepository(private val c: Context) {
         c.outbox("shortage_report", reportId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
     }
 
+
     }
 
     fun submit(actor: String, reportId: String) = db.tx {

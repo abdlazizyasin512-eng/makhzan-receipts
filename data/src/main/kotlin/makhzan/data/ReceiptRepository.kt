@@ -50,6 +50,7 @@ class ReceiptRepository(private val c: Context) {
         db.exec("DELETE FROM receipts WHERE id=? AND status='DRAFT'", receiptId)
         c.outbox("receipt", receiptId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
     }
+
     }
 
     fun post(actor: String, receiptId: String) = db.tx {
