@@ -42,7 +42,6 @@ class ReceiptRepository(private val c: Context) {
         c.authorize(actor, Action.RECORD_RECEIPT)
         requireDraft(receiptId)
         db.exec("DELETE FROM receipt_lines WHERE id=? AND receipt_id=?", lineId, receiptId)
-    }
 
     fun deleteDraft(actor: String, receiptId: String) = db.tx {
         c.authorize(actor, Action.RECORD_RECEIPT)
@@ -52,15 +51,7 @@ class ReceiptRepository(private val c: Context) {
         c.outbox("receipt", receiptId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
     }
 
-    fun deleteDraft(actor: String, receiptId: String) = db.tx {
-        c.authorize(actor, Action.RECORD_RECEIPT)
-        requireDraft(receiptId)
-        db.exec("DELETE FROM receipt_lines WHERE receipt_id=?", receiptId)
-        db.exec("DELETE FROM receipts WHERE id=? AND status='DRAFT'", receiptId)
-        c.outbox("receipt", receiptId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
     }
-
-
 
     fun post(actor: String, receiptId: String) = db.tx {
         val now = c.clock()
