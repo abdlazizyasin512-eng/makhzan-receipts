@@ -44,7 +44,7 @@ jobs:
 
       - name: فحص وجود deleteDraft في مخرجات data
         run: |
-          ./gradlew --no-daemon :data:jar
+          ./gradlew --no-daemon :data:jar -x generateMainMakhzanDbInterface
           jar_file=$(find data/build/libs -name "*.jar" | head -n 1)
           echo "JAR: $jar_file"
           javap -cp "$jar_file" makhzan.data.ReceiptRepository | grep -n deleteDraft || echo "MISSING_IN_RECEIPT_JAR"
