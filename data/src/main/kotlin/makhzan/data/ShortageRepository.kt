@@ -32,6 +32,16 @@ class ShortageRepository(private val c: Context) {
             .singleOrNull()
             ?: db.query("SELECT coalesce(max(position),0)+1 FROM shortage_lines WHERE report_id=?", reportId) { it.num(0)!! }.single()
         delete(reportId, itemId)
+    }
+
+    fun deleteDraft(actor: String, reportId: String) = db.tx {
+        c.authorize(actor, Action.RECORD_SHORTAGE)
+        requireDraft(reportId)
+        db.exec("DELETE FROM shortage_parts WHERE line_id IN (SELECT id FROM shortage_lines WHERE report_id=?)", reportId)
+        db.exec("DELETE FROM shortage_lines WHERE report_id=?", reportId)
+        db.exec("DELETE FROM shortage_reports WHERE id=? AND status='DRAFT'", reportId)
+        c.outbox("shortage_report", reportId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
+    }
         db.exec("INSERT INTO shortage_lines VALUES(?,?,?,?,?,?,?,?)",
             line.id, reportId, position, itemId, line.itemCode, line.itemName, line.temporary, line.note)
         line.remaining.forEachIndexed { i, m -> part(line.id, "REMAINING", i, m) }
@@ -42,6 +52,7 @@ class ShortageRepository(private val c: Context) {
         c.authorize(actor, Action.RECORD_SHORTAGE)
         requireDraft(reportId)
         delete(reportId, itemId)
+    }
 
     fun deleteDraft(actor: String, reportId: String) = db.tx {
         c.authorize(actor, Action.RECORD_SHORTAGE)
@@ -51,6 +62,7 @@ class ShortageRepository(private val c: Context) {
         db.exec("DELETE FROM shortage_reports WHERE id=? AND status='DRAFT'", reportId)
         c.outbox("shortage_report", reportId, mapOf("status" to "DELETED_DRAFT", "by" to actor))
     }
+
 
 
     }
